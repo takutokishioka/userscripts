@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         GCL: Make remote_ip copyable
+// @name         GCL: Make Fields Pane Value Copyable
 // @namespace    http://tampermonkey.net/
 // @version      2025-08-18
-// @description  Make http_request.remote_ip selectable & add a copy button on Google Cloud Logging
+// @description  Make Fields pane value selectable & add a copy button on Google Cloud Logging
 // @author       You
 // @match        https://console.cloud.google.com/logs*
 // @grant        none
@@ -12,7 +12,18 @@
 (function () {
   'use strict';
 
-  const HOST_SELECTOR = '[id*="http_request.remote_ip"]';
+  const TARGET_FIELDS = [
+    'http_request.remote_ip',
+    'json_payload.securityPolicyRequestData.remoteIpInfo.asn',
+    'json_payload.securityPolicyRequestData.tlsJa3Fingerprint',
+    'json_payload.securityPolicyRequestData.tlsJa4Fingerprint'
+  ];
+
+  const cssEscape = (window.CSS && window.CSS.escape) || (s => s.replace(/["\\]/g, '\\$&'));
+
+  const HOST_SELECTOR = TARGET_FIELDS
+    .map(f => `[id*="${cssEscape(f)}"]`)
+    .join(',');
 
   const style = document.createElement('style');
   style.textContent = `
@@ -21,7 +32,7 @@
       -webkit-user-select: text !important;
       cursor: text;
     }
-    .gcp-copy-ip-btn {
+    .gcp-copy-field-btn {
       margin-left: 8px;
       padding: 2px 6px;
       font-size: 10px;
@@ -30,13 +41,13 @@
       border-radius: 6px;
       background: #fff;
     }
-    .gcp-copy-ip-btn.copied { outline: 2px solid #6abf69; }
+    .gcp-copy-field-btn.copied { outline: 2px solid #6abf69; }
   `;
   document.documentElement.appendChild(style);
 
   function enhance(host) {
-    if (!host || host.dataset.gcpCopyIpReady) return;
-    host.dataset.gcpCopyIpReady = '1';
+    if (!host || host.dataset.gcpCopyReady) return;
+    host.dataset.gcpCopyReady = '1';
 
     const label = host.querySelector('.node-display-name') || host;
 
@@ -46,21 +57,25 @@
 
     label.addEventListener('dblclick', (e) => {
       e.stopPropagation();
-      const ip = (label.textContent || '').trim();
-      if (ip) navigator.clipboard.writeText(ip);
+      const val = (label.textContent || '').trim();
+      if (val) navigator.clipboard.writeText(val);
     }, true);
 
-    if (!host.querySelector('.gcp-copy-ip-btn')) {
+    if (!host.querySelector('.gcp-copy-field-btn')) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = 'Copy';
-      btn.className = 'gcp-copy-ip-btn';
+      btn.className = 'gcp-copy-field-btn';
+
+      ['mousedown', 'mouseup', 'click'].forEach((ev) => {
+        btn.addEventListener(ev, (e) => { e.stopPropagation(); }, true);
+      });
+
       btn.addEventListener('click', async (e) => {
-        e.stopPropagation();
         e.preventDefault();
-        const ip = (label.textContent || '').trim();
+        const val = (label.textContent || '').trim();
         try {
-          await navigator.clipboard.writeText(ip);
+          await navigator.clipboard.writeText(val);
           btn.textContent = 'Copied';
           btn.classList.add('copied');
           setTimeout(() => {
